@@ -1,0 +1,210 @@
+import {
+  createWalletClient,
+  custom,
+  formatEther,
+  parseEther,
+  defineChain,
+  createPublicClient,
+  type WalletClient,
+  type PublicClient,
+} from "viem"
+import "viem/window"
+import { abi, contractAddress } from "./constants-ts"
+
+const connectButton = document.getElementById("connectButton") as HTMLButtonElement
+const fundButton = document.getElementById("fundButton") as HTMLButtonElement
+const balanceButton = document.getElementById("balanceButton") as HTMLButtonElement
+const withdrawButton = document.getElementById("withdrawButton") as HTMLButtonElement
+const ethAmountInput = document.getElementById("ethAmount") as HTMLInputElement
+const getAddressesFundedAmountButton = document.getElementById("getAddressesFundedAmountButton") as HTMLButtonElement
+
+let walletClient: WalletClient
+let publicClient: PublicClient
+
+async function connect(): Promise<void> {
+  if (typeof window.ethereum !== "undefined") {
+    walletClient = createWalletClient({
+      transport: custom(window.ethereum),
+    })
+    await walletClient.requestAddresses()
+    connectButton.innerHTML = "Connected"
+  } else {
+    connectButton.innerHTML = "Please install MetaMask"
+  }
+}
+
+export async function fund(): Promise<void> {
+  const ethAmount: string = ethAmountInput.value
+  console.log(`Funding with ${ethAmount}...`)
+
+  if (typeof window.ethereum !== "undefined") {
+    try {
+      walletClient = createWalletClient({
+        transport: custom(window.ethereum),
+      })
+      const addresses = await walletClient.requestAddresses()
+      const account: string = addresses[0] 
+      const currentChain = await getCurrentChain(walletClient)
+
+      console.log("Processing transaction...")
+      publicClient = createPublicClient({
+        transport: custom(window.ethereum),
+      })
+      const { request } = await publicClient.simulateContract({
+        address: contractAddress,
+        abi,
+        functionName: "fund",
+        account: account as `0x${string}`,
+        chain: currentChain,
+        value: parseEther(ethAmount),
+      })
+      const hash = await walletClient.writeContract(request)
+      console.log("Transaction processed: ", hash)
+    } catch (error) {
+      console.error(error)
+    }
+  } else {
+    fundButton.innerHTML = "Please install MetaMask"
+  }
+}
+
+export async function getBalance(): Promise<void> {
+  if (typeof window.ethereum !== "undefined") {
+    try {
+      publicClient = createPublicClient({
+        transport: custom(window.ethereum),
+      })
+      const balance = await publicClient.getBalance({
+        address: contractAddress,
+      })
+      console.log(formatEther(balance))
+    } catch (error) {
+      console.error(error)
+    }
+  } else {
+    balanceButton.innerHTML = "Please install MetaMask"
+  }
+}
+
+export async function withdraw(): Promise<void> {
+  console.log("Withdrawing...")
+
+  if (typeof window.ethereum !== "undefined") {
+    try {
+      walletClient = createWalletClient({
+        transport: custom(window.ethereum),
+      })
+      publicClient = createPublicClient({
+        transport: custom(window.ethereum),
+      })
+      const addresses = await walletClient.requestAddresses()
+      const account: string = addresses[0]
+      const currentChain = await getCurrentChain(walletClient)
+
+      console.log("Processing transaction...")
+      const { request } = await publicClient.simulateContract({
+        account: account as `0x${string}`,
+        address: contractAddress,
+        abi,
+        functionName: "withdraw",
+        chain: currentChain,
+      })
+      const hash = await walletClient.writeContract(request)
+      console.log("Transaction processed: ", hash)
+    } catch (error) {
+      console.error(error)
+    }
+  } else {
+    withdrawButton.innerHTML = "Please install MetaMask"
+  }
+}
+
+async function getCurrentChain(client: WalletClient): Promise<ReturnType<typeof defineChain>> {
+  const chainId = await client.getChainId()
+  const currentChain = defineChain({
+    id: chainId,
+    name: "Custom Chain",
+    nativeCurrency: {
+      name: "Ether",
+      symbol: "ETH",
+      decimals: 18,
+    },
+    rpcUrls: {
+      default: {
+        http: ["http://localhost:8545"],
+      },
+    },
+  })
+  return currentChain
+}
+async function getAddressesFundedAmount(): Promise<string | void> {
+  console.log("Getting addresses funded amount...")
+  
+  if (typeof window.ethereum === "undefined") {
+    console.error("MetaMask not installed")
+    alert("Please install MetaMask")
+    return
+  }
+
+  try {
+    // 创建或复用 clients
+    if (!walletClient) {
+      walletClient = createWalletClient({
+        transport: custom(window.ethereum),
+      })
+    }
+    
+    if (!publicClient) {
+      publicClient = createPublicClient({
+        transport: custom(window.ethereum),
+      })
+    }
+    
+    // 获取连接的账户
+    const addresses = await walletClient.requestAddresses()
+    
+    if (addresses.length === 0) {
+      console.error("No account connected")
+      alert("Please connect your wallet first")
+      return
+    }
+    
+    const account = addresses[0] as `0x${string}`
+    
+    // ✅ 正确：args 是一个数组，包含要查询的地址
+    const fundedAmount = await publicClient.readContract({
+      address: contractAddress as `0x${string}`,
+      abi: abi, // 确保这是完整的 ABI
+      functionName: "getAddressToAmountFunded",
+      args: [account], // 地址作为第一个参数
+    })
+    
+    const formattedAmount = formatEther(fundedAmount as bigint)
+    console.log(`Amount funded by ${account}: ${formattedAmount} ETH`)
+    
+    // 可选：显示在 UI 上
+    const fundedAmountDisplay = document.getElementById("fundedAmountDisplay")
+    if (fundedAmountDisplay) {
+      fundedAmountDisplay.textContent = `${formattedAmount} ETH`
+    }
+    
+    return formattedAmount
+    
+  } catch (error) {
+    console.error("Failed to get funded amount:", error)
+    
+    if (error instanceof Error) {
+      if (error.message.includes("execution reverted")) {
+        alert("Contract call failed. Make sure the contract is deployed correctly.")
+      } else {
+        alert(`Error: ${error.message}`)
+      }
+    }
+  }
+}
+// Attach event listeners
+connectButton.onclick = connect
+fundButton.onclick = fund
+balanceButton.onclick = getBalance
+withdrawButton.onclick = withdraw
+getAddressesFundedAmountButton.onclick = getAddressesFundedAmount

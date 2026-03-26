@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Buy Me a Coffee DApp</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 0.9em;
+        }
+
+        .wallet-info {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            text-align: center;
+            word-break: break-all;
+        }
+
+        .wallet-label {
+            font-size: 0.85em;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .wallet-address {
+            font-family: monospace;
+            font-size: 0.9em;
+            color: #333;
+            font-weight: bold;
+        }
+
+        .button-group {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 15px 20px;
+            font-size: 1em;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            color: white;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-connect {
+            background: #10b981;
+        }
+
+        .btn-connect:hover:not(:disabled) {
+            background: #059669;
+        }
+
+        .btn-buy {
+            background: #f59e0b;
+        }
+
+        .btn-buy:hover:not(:disabled) {
+            background: #d97706;
+        }
+
+        .btn-balance {
+            background: #3b82f6;
+        }
+
+        .btn-balance:hover:not(:disabled) {
+            background: #2563eb;
+        }
+
+        .btn-withdraw {
+            background: #ef4444;
+        }
+
+        .btn-withdraw:hover:not(:disabled) {
+            background: #dc2626;
+        }
+
+        .balance-display {
+            background: #f0fdf4;
+            border: 1px solid #86efac;
+            border-radius: 10px;
+            padding: 15px;
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        .balance-label {
+            font-size: 0.85em;
+            color: #166534;
+            margin-bottom: 5px;
+        }
+
+        .balance-amount {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #166534;
+        }
+
+        .status {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 0.9em;
+            display: none;
+        }
+
+        .status.success {
+            background: #d1fae5;
+            color: #065f46;
+            border: 1px solid #a7f3d0;
+        }
+
+        .status.error {
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+        }
+
+        .status.loading {
+            background: #e0e7ff;
+            color: #3730a3;
+            border: 1px solid #c7d2fe;
+            display: block;
+        }
+
+        .coffee-emoji {
+            font-size: 3em;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="coffee-emoji">☕️</div>
+        <h1>Buy Me a Coffee</h1>
+        <div class="subtitle">Support the developer with a coffee!</div>
+
+        <div class="wallet-info" id="walletInfo" style="display: none;">
+            <div class="wallet-label">Connected Wallet</div>
+            <div class="wallet-address" id="walletAddress"></div>
+        </div>
+
+        <div class="button-group">
+            <button id="connectBtn" class="btn-connect">🔌 Connect Wallet</button>
+            <button id="buyBtn" class="btn-buy" disabled>☕️ Buy Coffee (0.001 ETH)</button>
+            <button id="balanceBtn" class="btn-balance" disabled>💰 Get Balance</button>
+            <button id="withdrawBtn" class="btn-withdraw" disabled>💸 Withdraw Funds</button>
+        </div>
+
+        <div class="balance-display" id="balanceDisplay" style="display: none;">
+            <div class="balance-label">Contract Balance</div>
+            <div class="balance-amount" id="contractBalance">0 ETH</div>
+        </div>
+
+        <div id="status" class="status"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+    <script>
+        // ============ CONFIGURATION ============
+        // TODO: Replace with your deployed contract address and ABI
+        const CONTRACT_ADDRESS = "0x0000000000000000000000000000000000000000"; // Replace this!
+        
+        // Minimal ABI for the contract - you'll need to replace this with your full ABI
+        const CONTRACT_ABI = [
+            "function buyCoffee() external payable",
+            "function getBalance() external view returns (uint256)",
+            "function withdraw() external",
+            "event CoffeeBought(address indexed buyer, uint256 amount)"
+        ];
+        
+        // Buy coffee amount in ETH
+        const COFFEE_PRICE_ETH = "0.001";
+        const COFFEE_PRICE_WEI = ethers.utils.parseEther(COFFEE_PRICE_ETH);
+        
+        // ============ GLOBAL VARIABLES ============
+        let provider;
+        let signer;
+        let contract;
+        let userAddress = null;
+        
+        // ============ DOM ELEMENTS ============
+        const connectBtn = document.getElementById('connectBtn');
+        const buyBtn = document.getElementById('buyBtn');
+        const balanceBtn = document.getElementById('balanceBtn');
+        const withdrawBtn = document.getElementById('withdrawBtn');
+        const walletInfo = document.getElementById('walletInfo');
+        const walletAddressSpan = document.getElementById('walletAddress');
+        const balanceDisplay = document.getElementById('balanceDisplay');
+        const contractBalanceSpan = document.getElementById('contractBalance');
+        const statusDiv = document.getElementById('status');
+        
+        // ============ HELPER FUNCTIONS ============
+        function showStatus(message, type = 'loading') {
+            statusDiv.textContent = message;
+            statusDiv.className = `status ${type}`;
+            statusDiv.style.display = 'block';
+            
+            if (type !== 'loading') {
+                setTimeout(() => {
+                    statusDiv.style.display = 'none';
+                }, 5000);
+            }
+        }
+        
+        function hideStatus() {
+            statusDiv.style.display = 'none';
+        }
+        
+        function setButtonsEnabled(enabled) {
+            buyBtn.disabled = !enabled;
+            balanceBtn.disabled = !enabled;
+            withdrawBtn.disabled = !enabled;
+        }
+        
+        async function getContractBalance() {
+            if (!contract) return;
+            
+            try {
+                const balance = await contract.getBalance();
+                const balanceInEth = ethers.utils.formatEther(balance);
+                contractBalanceSpan.textContent = `${balanceInEth} ETH`;
+                balanceDisplay.style.display = 'block';
+                return balance;
+            } catch (error) {
+                console.error("Error getting balance:", error);
+                showStatus("Failed to get contract balance", "error");
+                return null;
+            }
+        }
+        
+        // ============ SMART CONTRACT FUNCTIONS ============
+        async function buyCoffee() {
+            if (!contract || !signer) {
+                showStatus("Please connect your wallet first", "error");
+                return;
+            }
+            
+            setButtonsEnabled(false);
+            showStatus("Processing your coffee purchase... ☕️", "loading");
+            
+            try {
+                const tx = await contract.buyCoffee({
+                    value: COFFEE_PRICE_WEI,
+                    gasLimit: 300000
+                });
+                
+                showStatus("Transaction submitted! Waiting for confirmation...", "loading");
+                await tx.wait();
+                
+                showStatus("Thank you for the coffee! ☕️ Transaction confirmed!", "success");
+                
+                // Update balance after purchase
+                await getContractBalance();
+                
+            } catch (error) {
+                console.error("Error buying coffee:", error);
+                
+                if (error.code === 4001) {
+                    showStatus("Transaction rejected by user", "error");
+                } else {
+                    showStatus(`Failed to buy coffee: ${error.message}`, "error");
+                }
+            } finally {
+                setButtonsEnabled(true);
+            }
+        }
+        
+        async function getBalance() {
+            if (!contract) {
+                showStatus("Please connect your wallet first", "error");
+                return;
+            }
+            
+            showStatus("Fetching contract balance...", "loading");
+            
+            try {
+                await getContractBalance();
+                showStatus("Balance updated!", "success");
+            } catch (error) {
+                console.error("Error getting balance:", error);
+                showStatus("Failed to get balance", "error");
+            }
+        }
+        
+        async function withdraw() {
+            if (!contract || !signer) {
+                showStatus("Please connect your wallet first", "error");
+                return;
+            }
+            
+            setButtonsEnabled(false);
+            showStatus("Processing withdrawal...", "loading");
+            
+            try {
+                const tx = await contract.withdraw({
+                    gasLimit: 300000
+                });
+                
+                showStatus("Withdrawal submitted! Waiting for confirmation...", "loading");
+                await tx.wait();
+                
+                showStatus("Withdrawal successful! Funds transferred to owner.", "success");
+                
+                // Update balance after withdrawal
+                await getContractBalance();
+                
+            } catch (error) {
+                console.error("Error withdrawing:", error);
+                
+                if (error.code === 4001) {
+                    showStatus("Transaction rejected by user", "error");
+                } else if (error.message.includes("Ownable")) {
+                    showStatus("Only the contract owner can withdraw funds", "error");
+                } else {
+                    showStatus(`Failed to withdraw: ${error.message}`, "error");
+                }
+            } finally {
+                setButtonsEnabled(true);
+            }
+        }
+        
+        // ============ WALLET CONNECTION ============
+        async function connectWallet() {
+            if (typeof window.ethereum === 'undefined') {
+                showStatus("Please install MetaMask to use this DApp", "error");
+                return;
+            }
+            
+            connectBtn.disabled = true;
+            showStatus("Connecting to wallet...", "loading");
+            
+            try {
+                // Request account access
+                const accounts = await window.ethereum.request({ 
+                    method: 'eth_requestAccounts' 
+                });
+                
+                userAddress = accounts[0];
+                
+                // Setup provider and signer
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                signer = provider.getSigner();
+                
+                // Get network and verify
+                const network = await provider.getNetwork();
+                console.log("Connected to network:", network);
+                
+                // Initialize contract
+                contract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, signer);
+                
+                // Update UI
+                walletAddressSpan.textContent = `${userAddress.slice(0, 6)}...${userAddress.slice(-4)}`;
+                walletInfo.style.display = 'block';
+                connectBtn.textContent = '✓ Connected';
+                connectBtn.disabled = true;
+                
+                // Enable other buttons
+                setButtonsEnabled(true);
+                
+                // Get initial contract balance
+                await getContractBalance();
+                
+                showStatus(`Connected successfully! Address: ${userAddress}`, "success");
+                
+                // Listen for account changes
+                window.ethereum.on('accountsChanged', handleAccountsChanged);
+                window.ethereum.on('chainChanged', handleChainChanged);
+                
+            } catch (error) {
+                console.error("Error connecting wallet:", error);
+                showStatus(`Failed to connect: ${error.message}`, "error");
+                connectBtn.disabled = false;
+            }
+        }
+        
+        function handleAccountsChanged(accounts) {
+            if (accounts.length === 0) {
+                // User disconnected
+                userAddress = null;
+                walletInfo.style.display = 'none';
+                connectBtn.textContent = '🔌 Connect Wallet';
+                connectBtn.disabled = false;
+                setButtonsEnabled(false);
+                balanceDisplay.style.display = 'none';
+                showStatus("Wallet disconnected", "error");
+            } else {
+                // Account changed, reload
+                window.location.reload();
+            }
+        }
+        
+        function handleChainChanged() {
+            // Chain changed, reload to reset
+            window.location.reload();
+        }
+        
+        // ============ EVENT LISTENERS ============
+        connectBtn.addEventListener('click', connectWallet);
+        buyBtn.addEventListener('click', buyCoffee);
+        balanceBtn.addEventListener('click', getBalance);
+        withdrawBtn.addEventListener('click', withdraw);
+        
+        // Check if already connected on page load
+        async function checkExistingConnection() {
+            if (typeof window.ethereum !== 'undefined') {
+                const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+                if (accounts.length > 0) {
+                    connectWallet();
+                }
+            }
+        }
+        
+        // Run on page load
+        checkExistingConnection();
+        
+        // Show warning about contract address
+        if (CONTRACT_ADDRESS === "0x0000000000000000000000000000000000000000") {
+            console.warn("⚠️ Please update the CONTRACT_ADDRESS in the script with your deployed contract address!");
+            showStatus("⚠️ Contract address not configured. Please update the script with your contract address.", "error");
+        }
+    </script>
+</body>
+</html>
